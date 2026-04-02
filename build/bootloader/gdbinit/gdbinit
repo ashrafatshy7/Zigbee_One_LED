@@ -1,0 +1,2 @@
+source /Users/ashrafatshy/Documents/Projects/ZigbeeDevices/Zigbee_One_LED/build/bootloader/gdbinit/symbols
+source /Users/ashrafatshy/Documents/Projects/ZigbeeDevices/Zigbee_One_LED/build/bootloader/gdbinit/connect
