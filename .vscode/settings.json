@@ -1,3 +1,4 @@
 {
-    "idf.currentSetup": "/Users/ashrafatshy/.espressif/v5.5.3/esp-idf"
+    "idf.currentSetup": "/Users/ashrafatshy/.espressif/v5.5.3/esp-idf",
+    "idf.port": "/dev/tty.usbmodem13401"
 }
