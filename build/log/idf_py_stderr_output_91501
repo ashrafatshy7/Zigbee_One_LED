@@ -1,3 +1,0 @@
-Command: cmake -G Ninja -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/Users/ashrafatshy/.espressif/python_env/idf5.5_py3.12_env/bin/python -DESP_PLATFORM=1 -DCCACHE_ENABLE=0 /Users/ashrafatshy/Documents/Projects/ZigbeeDevices/Zigbee_One_LED
-fatal: not a git repository (or any of the parent directories): .git
-2c211b23--1.6.4-2026-04-02 16:55:53 UTC
