@@ -1,4 +1,9 @@
 {
     "idf.currentSetup": "/Users/ashrafatshy/.espressif/v5.5.3/esp-idf",
-    "idf.port": "/dev/tty.usbmodem13401"
+    "idf.port": "/dev/tty.usbmodem13401",
+    "clangd.arguments": [
+        "--compile-commands-dir=${workspaceFolder}",
+        "--query-driver=/Users/ashrafatshy/.espressif/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin/riscv32-esp-elf-*"
+    ],
+    "idf.flashType": "UART"
 }

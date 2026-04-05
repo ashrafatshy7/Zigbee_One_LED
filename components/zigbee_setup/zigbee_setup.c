@@ -6,6 +6,7 @@
 
 static led_control_t *s_leds[ZIGBEE_MAX_LEDS];
 static int s_num_leds = 0;
+static bool s_zigbee_started = false;
 
 static int led_endpoint(int index) { return index + 1; }
 
@@ -77,16 +78,19 @@ void esp_zb_app_signal_handler(esp_zb_app_signal_t *signal_struct) {
     printf("Zigbee stack initialized. Starting BDB initialization...\n");
     esp_zb_bdb_start_top_level_commissioning(ESP_ZB_BDB_MODE_INITIALIZATION);
     break;
+
   case ESP_ZB_BDB_SIGNAL_DEVICE_FIRST_START:
   case ESP_ZB_BDB_SIGNAL_DEVICE_REBOOT:
     if (err_status == ESP_OK) {
       if (esp_zb_bdb_is_factory_new()) {
+        // SCENARIO 1: Factory New. Start pairing mode!
         printf("Device started (factory new). Starting network steering "
                "(pairing mode)...\n");
         esp_zb_bdb_start_top_level_commissioning(
             ESP_ZB_BDB_MODE_NETWORK_STEERING);
       } else {
-        printf("Device rebooted. Already on network.\n");
+        // SCENARIO 2: Power Outage. Do nothing, just silently rejoin!
+        printf("Device rebooted. Already on network. Silently rejoining...\n");
       }
     } else {
       printf("BDB initialization failed with status: %d. Retrying...\n",
@@ -94,16 +98,34 @@ void esp_zb_app_signal_handler(esp_zb_app_signal_t *signal_struct) {
       esp_zb_bdb_start_top_level_commissioning(ESP_ZB_BDB_MODE_INITIALIZATION);
     }
     break;
+
   case ESP_ZB_BDB_SIGNAL_STEERING:
     if (err_status == ESP_OK) {
-      printf("SUCCESS! Connected to Zigbee Network!\n");
+      // SCENARIO 3: Successfully paired!
+      printf("\nSUCCESS! Connected to Zigbee Network!\n");
+
+      // Optional: Give a quick 1-second blink to confirm success
+      led_control_t *led = find_led_by_endpoint(1);
+      if (led)
+        led_control_start_identify(led, 1);
+
     } else {
-      printf("Network steering (pairing) failed. Status: %d. Retrying...\n",
-             err_status);
-      esp_zb_bdb_start_top_level_commissioning(
-          ESP_ZB_BDB_MODE_NETWORK_STEERING);
+      // SCENARIO 4: Pairing failed (Timeout or no hub found).
+      printf("\nPairing failed or timed out.\n");
+      printf("Entering idle mode. Hold the physical button for 5 seconds to "
+             "reset and try again.\n");
+
+      // --- THE NEW VISUAL FEEDBACK ---
+      led_control_t *led = find_led_by_endpoint(1);
+      if (led) {
+        // Re-use your identify function to blink the LED for 5 seconds,
+        // warning the user that it gave up, and then it will stop
+        // automatically.
+        led_control_start_identify(led, 5);
+      }
     }
     break;
+
   default:
     printf("ZDO signal received: 0x%x, status: %d\n", sig_type, err_status);
     break;
@@ -199,6 +221,7 @@ void zigbee_init_and_start(led_control_t *leds[], int num_leds) {
   // Start the Zigbee Stack
   esp_zb_set_primary_network_channel_set(ESP_ZB_TRANSCEIVER_ALL_CHANNELS_MASK);
   esp_zb_start(false);
+  s_zigbee_started = true;
 }
 
 // ============================================================
@@ -232,6 +255,12 @@ static void force_ota_report(uint8_t endpoint, uint16_t cluster_id,
 }
 
 void zigbee_report_onoff_state(uint8_t endpoint, bool state) {
+  if (!s_zigbee_started) {
+    printf("WARNING: zigbee_report_onoff_state called before Zigbee stack "
+           "started, skipping.\n");
+    return;
+  }
+
   esp_zb_lock_acquire(portMAX_DELAY);
   esp_zb_zcl_set_attribute_val(endpoint, ESP_ZB_ZCL_CLUSTER_ID_ON_OFF,
                                ESP_ZB_ZCL_CLUSTER_SERVER_ROLE,

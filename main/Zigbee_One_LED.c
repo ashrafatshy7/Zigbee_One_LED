@@ -8,8 +8,6 @@
 #include "led_control.h"
 #include "zigbee_setup.h"
 
-static uint32_t last_press_time[1] = {0};
-
 static led_control_t led = {.gpio = 9, .button_gpio = 18};
 
 static led_control_t *all_leds[] = {&led};
@@ -23,34 +21,70 @@ static void init_button_pin(gpio_num_t pin) {
   }
 }
 
-static bool check_button(gpio_num_t pin, int *last_state) {
-  if (pin < 0)
-    return false;
-  int current = gpio_get_level(pin);
-  bool pressed = (*last_state == 1 && current == 0);
-  *last_state = current;
-  return pressed;
-}
-
+#ifndef UNIT_TEST_MODE
 void application_task(void *pvParameters) {
+  // Arrays to track the state and timing of each button
+  uint32_t press_start_time[ZIGBEE_MAX_LEDS] = {0};
+  bool is_pressing[ZIGBEE_MAX_LEDS] = {false};
+  bool long_press_handled[ZIGBEE_MAX_LEDS] = {false};
+
   while (1) {
-    // Check LED buttons
+    uint32_t current_time = xTaskGetTickCount() * portTICK_PERIOD_MS;
+
     for (int i = 0; i < NUM_LEDS; i++) {
       led_control_t *led = all_leds[i];
+      if (led->button_gpio < 0)
+        continue;
 
-      if (check_button(led->button_gpio, &led->button_last_state)) {
-        uint32_t current_time = xTaskGetTickCount() * portTICK_PERIOD_MS;
+      // Get current physical state (0 = pressed down because of pullup)
+      int current_state = gpio_get_level(led->button_gpio);
 
-        if (current_time - last_press_time[i] > 200) {
-          last_press_time[i] = current_time;
+      // Condition 1: Button was JUST pressed down
+      if (current_state == 0 && led->button_last_state == 1) {
+        is_pressing[i] = true;
+        press_start_time[i] = current_time;
+        long_press_handled[i] = false;
+      }
 
-          bool new_state = led_control_toggle_main(led);
-          printf("Physical Light Button (LED %d) Pressed! State: %d\n", i + 1,
-                 new_state);
-          zigbee_report_onoff_state(i + 1, new_state);
+      // Condition 2: Button is CURRENTLY being held down
+      else if (current_state == 0 && is_pressing[i]) {
+        // Check if 5000ms (5 seconds) have passed
+        if (!long_press_handled[i] &&
+            (current_time - press_start_time[i] >= 5000)) {
+          printf("\n--- LONG PRESS DETECTED (5s) ---\n");
+          printf("Factory resetting Zigbee Network...\n");
+
+          long_press_handled[i] =
+              true; // Prevent this from triggering repeatedly
+
+          // This wipes network data and reboots the ESP32.
+          // On the next boot, it will be "factory new" and enter pairing mode!
+          esp_zb_factory_reset();
         }
       }
+
+      // Condition 3: Button was JUST released
+      else if (current_state == 1 && led->button_last_state == 0) {
+        // If it was released BEFORE 5 seconds, treat it as a short press
+        if (is_pressing[i] && !long_press_handled[i]) {
+          uint32_t press_duration = current_time - press_start_time[i];
+
+          // 50ms debounce check so accidental electrical noise doesn't trigger
+          // it
+          if (press_duration > 50) {
+            bool new_state = led_control_toggle_main(led);
+            printf("Physical Button (LED %d) Short Press! State: %d\n", i + 1,
+                   new_state);
+            zigbee_report_onoff_state(i + 1, new_state);
+          }
+        }
+        is_pressing[i] = false; // Reset pressing state
+      }
+
+      // Save state for the next loop iteration
+      led->button_last_state = current_state;
     }
+
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
@@ -76,3 +110,4 @@ void app_main(void) {
 
   esp_zb_stack_main_loop();
 }
+#endif

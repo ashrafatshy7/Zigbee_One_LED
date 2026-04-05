@@ -1,25 +1,35 @@
 #include "led_control.h"
 
 void led_control_init(led_control_t *dev) {
+  if (dev == NULL) return;
   gpio_reset_pin(dev->gpio);
   gpio_set_direction(dev->gpio, GPIO_MODE_OUTPUT);
 }
 
 bool led_control_toggle_main(led_control_t *dev) {
+  if (dev == NULL) return false;
   dev->state = !dev->state;
   gpio_set_level(dev->gpio, dev->state);
   return dev->state;
 }
 
-bool led_control_get_main_state(led_control_t *dev) { return dev->state; }
+bool led_control_get_main_state(led_control_t *dev) {
+  if (dev == NULL) return false;
+  return dev->state;
+}
 
 void led_control_set_main_state(led_control_t *dev, bool state) {
+  if (dev == NULL) return;
   dev->state = state;
   gpio_set_level(dev->gpio, dev->state);
 }
 
 static void identify_task(void *pvParameters) {
   led_control_t *dev = (led_control_t *)pvParameters;
+  if (dev == NULL) {
+    vTaskDelete(NULL);
+    return;
+  }
   uint16_t seconds = dev->identify_seconds;
 
   // Save the original state to restore it after identifying
@@ -38,6 +48,9 @@ static void identify_task(void *pvParameters) {
 }
 
 void led_control_start_identify(led_control_t *dev, uint16_t seconds) {
+  if (dev == NULL || seconds == 0) {
+    return;
+  }
   if (dev->identify_task_handle != NULL) {
     return;
   }
