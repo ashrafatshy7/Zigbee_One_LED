@@ -41,3 +41,7 @@ Thumbs.db
 *.bak
 *.swp
 *.temp
+
+# Editor cache
+.cache/
+.DS_Store
